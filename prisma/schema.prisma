@@ -1,0 +1,536 @@
+// 알파에이지 데이터 모델
+// - 사용자·인증 (Auth.js)
+// - 건강 데이터 (검진·문진·복용약·진료비) : 공단 API / 수기 / 사진(OCR) 입력
+// - 참조 DB (약품·영양소 소모, 생체나이·질환·암·식단·진료비 설정표, 근거 문헌)
+// 개발은 SQLite, 운영은 provider 를 "postgresql" 로 바꿔 사용합니다.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── 사용자·인증 ─────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  phone         String?
+  gender        String? // "M" | "F"
+  birthDate     DateTime?
+  onboardedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  accounts       Account[]
+  sessions       Session[]
+  checkups       Checkup[]
+  questionnaires Questionnaire[]
+  medications    Medication[]
+  medicalCosts   MedicalCost[]
+  reports        Report[]
+  nhisLinks      NhisLink[]
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String // kakao | naver | google
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @id
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+// 회원가입 이메일 인증 코드 (6자리)
+model EmailCode {
+  id        String   @id @default(cuid())
+  userId    String
+  email     String
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ───────────────────────── 건강 데이터 ─────────────────────────
+
+// 공단 일반건강검진 1회분
+model Checkup {
+  id           String   @id @default(cuid())
+  userId       String
+  examDate     DateTime
+  source       String // NHIS_API | MANUAL | OCR
+  height       Float? // cm
+  weight       Float? // kg
+  waist        Float? // cm
+  hip          Float? // cm (선택)
+  sbp          Float? // 수축기 혈압 mmHg
+  dbp          Float? // 이완기 혈압 mmHg
+  fbg          Float? // 공복혈당 mg/dL
+  totalChol    Float? // 총콜레스테롤 mg/dL
+  tg           Float? // 중성지방 mg/dL
+  hdl          Float?
+  ldl          Float?
+  ast          Float? // IU/L
+  alt          Float?
+  ggt          Float?
+  creatinine   Float? // mg/dL
+  egfr         Float? // mL/min/1.73m²
+  hemoglobin   Float? // g/dL
+  urineProtein String? // NEG | TRACE | POS
+  hbsag        String? // NEG | POS | UNKNOWN
+  hcvAb        String? // NEG | POS | UNKNOWN
+  raw          String? // 원본(API 응답·OCR 결과) JSON
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reports      Report[]
+
+  @@index([userId, examDate])
+}
+
+// 공단 문진 + 추가 문진(암 6/10문항, 식습관)
+model Questionnaire {
+  id        String   @id @default(cuid())
+  userId    String
+  source    String // NHIS_API | MANUAL
+  answers   String // JSON (lib/types.ts QuestionnaireAnswers)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// 복용약물 (공단 투약내역 / 수기 / 사진)
+model Medication {
+  id             String    @id @default(cuid())
+  userId         String
+  source         String // NHIS_API | MANUAL | OCR
+  productCode    String? // 제품코드 (DrugProduct.code)
+  name           String // 제품명 또는 입력명
+  startDate      DateTime?
+  durationMonths Int?
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// 연도별 본인 진료비 (공단 진료내역)
+model MedicalCost {
+  id        String @id @default(cuid())
+  userId    String
+  year      Int
+  totalCost Int // 원
+  selfPay   Int? // 본인부담 원
+  source    String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year])
+}
+
+// 공단 API 연동 이력 (간편인증 2단계)
+model NhisLink {
+  id         String   @id @default(cuid())
+  userId     String
+  provider   String // MOCK | CODEF
+  status     String // PENDING | DONE | FAILED
+  jobRef     String? // 외부 인증 세션 식별자
+  error      String?
+  createdAt  DateTime @default(now())
+  finishedAt DateTime?
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Report {
+  id        String   @id @default(cuid())
+  userId    String
+  checkupId String
+  result    String // JSON (lib/engine ReportResult)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkup   Checkup  @relation(fields: [checkupId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// ───────────────────────── 근거 문헌 ─────────────────────────
+
+model Citation {
+  id      String  @id // 예: BIO-07, CAN-05, DRUG-R01
+  domain  String // BIO | CANCER | DRUG | DIET | HABIT
+  text    String
+  url     String?
+  note    String?
+  checked Boolean @default(true) // 서지 원문 확인 여부 (문서에서 '확인 필요'로 표시된 것은 false)
+}
+
+// 운영 파라미터 (제안값 포함). key-value
+model Setting {
+  key         String  @id
+  value       String // JSON
+  description String?
+  provisional Boolean @default(false)
+}
+
+// ───────────────────────── 생체나이 (KDM) ─────────────────────────
+
+model Indicator {
+  code        String  @id // bmi, waist, sbp ...
+  name        String
+  subName     String?
+  unit        String
+  domain      String // BODY | VASCULAR | LIVER | KIDNEY
+  direction   Int // +1 높을수록 나쁨, -1 낮을수록 나쁨, 0 범주형/양방향
+  inComposite Boolean // 종합 생체나이 반영 여부 (|r|<0.1 이면 false)
+  bands       String // JSON [{label, max?, level}] 결과지 구간(▼)
+  sortOrder   Int
+  note        String?
+  norms       IndicatorNorm[]
+}
+
+// 성별·5세 연령구간 기준값 (국민건강영양조사/공단 표본코호트에서 추정해 교체)
+model IndicatorNorm {
+  id            Int       @id @default(autoincrement())
+  indicatorCode String
+  sex           String
+  ageFrom       Int
+  ageTo         Int
+  mean          Float // μ
+  sd            Float // 집단 표준편차 (MetS-Z 등에 사용)
+  slope         Float // b : 나이 1세당 변화량
+  residualSd    Float // s : 나이로 설명되지 않는 잔차 SD
+  provisional   Boolean   @default(true)
+  source        String?
+  indicator     Indicator @relation(fields: [indicatorCode], references: [code], onDelete: Cascade)
+
+  @@unique([indicatorCode, sex, ageFrom])
+}
+
+// ───────────────────────── 질환별 위험나이 ─────────────────────────
+
+model Disease {
+  code        String          @id // METS | DEMENTIA | STROKE | CHD | CVD
+  name        String
+  method      String // METS_Z | HR | MAX_OF
+  betaAge     Float? // 나이 1세당 ln(HR)
+  maxOf       String? // CVD: "STROKE,CHD"
+  bodyPart    String? // 인체도 위치 BRAIN | HEART | ABDOMEN
+  provisional Boolean         @default(false)
+  citationIds String?
+  sortOrder   Int
+  factors     DiseaseFactor[]
+}
+
+model DiseaseFactor {
+  id          Int     @id @default(autoincrement())
+  diseaseCode String
+  factorCode  String // sbp, ldl, DIABETES, SMOKING_CURRENT ...
+  label       String
+  kind        String // CONTINUOUS | BINARY | METS_Z
+  sex         String  @default("B") // M | F | B
+  hr          Float? // BINARY: 해당 시 위험비 / CONTINUOUS: 단위(perUnit)당 위험비
+  perUnit     Float? // CONTINUOUS 단위
+  refValue    Float? // 기준값 x_ref
+  targetValue Float? // 관리 목표 x_target
+  threshold   String? // BINARY 판정 설명
+  loading     Float? // METS_Z 적재치 λ
+  modifiable  Boolean @default(true)
+  provisional Boolean @default(false)
+  citationIds String?
+  advice      String? // 관리 문구
+  disease     Disease @relation(fields: [diseaseCode], references: [code], onDelete: Cascade)
+}
+
+// ───────────────────────── 암 위험 ─────────────────────────
+
+model Cancer {
+  code          String         @id
+  name          String
+  sexes         String // "M", "F", "MF"
+  gradeM        String? // A | B | X(제외)
+  gradeF        String?
+  period        String?
+  popMeanRR     Float          @default(1.0) // 동일 성·연령 평균의 상대위험 (평균=1.0 정규화용)
+  symptoms      String?
+  lowerTips     String?
+  foods         String?
+  screening     String?
+  screeningRule String? // JSON 검진 일정 규칙
+  sortOrder     Int
+  icon          String?
+  citationIds   String?
+  factors       CancerFactor[]
+}
+
+model CancerFactor {
+  id          Int     @id @default(autoincrement())
+  cancerCode  String
+  factorCode  String
+  sex         String  @default("B")
+  rr          Float
+  provisional Boolean @default(false)
+  citationIds String?
+  note        String?
+  cancer      Cancer  @relation(fields: [cancerCode], references: [code], onDelete: Cascade)
+}
+
+// 위험요인 사전 (흡연·음주·비만 …) — 판정 로직은 lib/engine/factors.ts
+model RiskFactor {
+  code       String  @id
+  label      String
+  shortLabel String?
+  icon       String?
+  modifiable Boolean @default(true)
+  group      String // LIFESTYLE | LAB | HISTORY | FAMILY | FEMALE
+}
+
+// ───────────────────────── 1쪽: 바꿀 습관 · 우선순위 ─────────────────────────
+
+model HabitContent {
+  id          String  @id
+  title       String
+  subtitle    String
+  icon        String?
+  triggers    String // 위험요인 코드 목록 (하나라도 해당하면 노출)
+  priority    Int // 낮을수록 먼저
+  citationIds String?
+}
+
+// 모든 지표가 건강할 때 '중요한 순위'로 보여줄 항목
+model ImportanceItem {
+  id       String @id
+  title    String
+  detail   String
+  action   String
+  rank     Int
+}
+
+// ───────────────────────── 약품·영양소 DB (업로드 엑셀) ─────────────────────────
+
+model DrugClass {
+  id               String  @id // 약효군ID
+  midName          String // 중분류(약제유형)
+  subName          String // 소분류(계열)
+  displayName      String
+  ingredientCount  Int
+  productCount     Int
+  depletionUse     String? // 소모영양소(추천사용)
+  depletionRef     String? // 소모영양소(참고)
+  caution          String?
+}
+
+model DrugIngredient {
+  id            Int     @id @default(autoincrement())
+  durCode       String
+  rawName       String
+  atc           String?
+  atcName       String?
+  atcGroup      String?
+  classSource   String?
+  classId       String
+  midName       String?
+  subName       String?
+  displayName   String?
+  productCount  Int
+  depletionNote String?
+  needsReview   Boolean @default(false)
+
+  @@index([durCode])
+  @@index([atcName])
+}
+
+model DrugProduct {
+  code            String  @id // 제품코드
+  listType        String // 급여 | 비급여
+  mainCode        String? // 주성분코드
+  name            String
+  company         String?
+  route           String? // 경구 | 주사 | 외용 ...
+  ingredientCount Int
+  displayType     String?
+  ingredientCodes String // "D000152,D000718"
+  classIds        String // "CCB,METFORMIN"
+
+  @@index([name])
+}
+
+model Nutrient {
+  code    String  @id
+  name    String
+  role    String? // 결과지 '신경·적혈구 생성' 등
+  symptom String? // 부족 시 증상
+}
+
+model NutrientDepletion {
+  id           Int     @id @default(autoincrement())
+  mapId        String
+  classId      String
+  className    String
+  nutrientCode String
+  nutrientName String
+  mechanism    String
+  grade        String // A | B | C
+  useInEngine  Boolean // 추천엔진사용 Y
+  condition    String
+  appText      String
+  monitoring   String?
+  citationIds  String
+}
+
+model DrugCaution {
+  id           Int     @id @default(autoincrement())
+  cautionId    String
+  classId      String
+  className    String
+  nutrientCode String
+  nutrientName String
+  type         String
+  content      String
+  citationIds  String
+}
+
+// 약·식품·영양제 상호작용 (결과지 6쪽 '함께 먹을 때 주의하세요', 식단 문서 7장)
+model InteractionRule {
+  id          String  @id
+  classIds    String? // 해당 약효군 (하나라도)
+  labRule     String? // 예: "ggt>=64|alt>40"
+  title       String
+  detail      String
+  dietAction  String? // 식단 조치
+  citationIds String?
+}
+
+// ───────────────────────── 체형·식단 ─────────────────────────
+
+model BodyType {
+  code         String @id // T1..T8
+  name         String
+  bmiClass     String // UNDER | NORMAL | OVER | OBESE
+  waistClass   String // NORMAL | HIGH
+  direction    String
+  kcalFactor   Float
+  weightGoal   String
+  plate        String // JSON {veg, protein, grain, snack?}
+  description  String
+  diseases     String // JSON [{name, why}]
+  messageStyle String? // WAIST_FOCUS 등
+}
+
+model DietTag {
+  code        String  @id
+  name        String
+  rule        String // 판정 규칙 설명
+  pattern     String? // DietPattern.code
+  priority    Int // 1(P1) .. 4(P4), 9 = 수식어
+  limits      String // JSON {sodiumMax, sugarFree, satFatPct, fiberMin, proteinPerKgMax ...}
+  citation    String?
+}
+
+model DietPattern {
+  code     String @id
+  name     String
+  line     String // 한 줄 문구
+  rank     Int // 동순위 시 선택 순서
+  filterTags String // 도시락 필터 태그
+}
+
+model DietLibraryItem {
+  id        String @id
+  category  String // INCREASE | SWAP | REDUCE
+  title     String
+  detail    String
+  tags      String // 연결 태그 코드
+  offWhen   String? // 끄는 조건 코드
+  altText   String? // 꺼질 때 대체 문구
+  sortOrder Int
+}
+
+// 도시락 상품 (판매사 연동) — 비어 있으면 '직접 차리기' 예시로 대체
+model MealProduct {
+  id          String  @id
+  name        String
+  vendor      String?
+  price       Int?
+  kcal        Float
+  sodium      Float
+  carb        Float
+  sugar       Float
+  protein     Float
+  fat         Float
+  satFat      Float
+  fiber       Float
+  potassium   Float?
+  phosphorus  Float?
+  grain       String? // WHITE | MULTI | NOODLE
+  proteinSrc  String? // FISH | CHICKEN | TOFU | RED | PROCESSED
+  cooking     String? // FRY | GRILL_FIRE | STEAM | ROAST
+  allergens   String?
+  url         String?
+  dietitian   Boolean @default(false)
+}
+
+// 도시락이 없을 때 쓰는 '직접 차리기' 예시
+model DiyMeal {
+  id       String @id
+  slot     String // BREAKFAST | LUNCH | DINNER | SNACK
+  pattern  String // 적합 패턴 코드들
+  menu     String
+  kcal     Int
+  sodium   Int
+}
+
+// ───────────────────────── 진료비 ─────────────────────────
+
+// 동일 성별·연령대 1인당 연 진료비 (건강보험통계연보로 교체)
+model CostStat {
+  id          Int     @id @default(autoincrement())
+  sex         String
+  ageFrom     Int
+  ageTo       Int
+  year        Int
+  avgCost     Int // 원
+  provisional Boolean @default(true)
+  source      String?
+
+  @@unique([sex, ageFrom, year])
+}
+
+// 질환 발생 시 연간 추가 진료비
+model DiseaseCost {
+  code        String  @id // HTN, DM, STROKE, CHD, DEMENTIA, CANCER_STOMACH ...
+  name        String
+  annualCost  Int
+  onsetCost   Int? // 발생 첫해 추가
+  baseInc5y   Float   @default(0) // 같은 성·연령 평균의 5년 발생률 (위험비를 곱해 개인 발생확률)
+  provisional Boolean @default(true)
+  source      String?
+}
