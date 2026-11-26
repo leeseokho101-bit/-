@@ -115,17 +115,11 @@ async function seedKnowledge() {
 
   await prisma.setting.createMany({ data: K.settings.map((s) => ({ ...s, value: j(s.value) })) });
   await prisma.indicator.createMany({ data: K.indicators.map((i) => ({ ...i, bands: j(i.bands) })) });
-  // 입체적 건강분석 MVP 의 공단 참조표준 기준표가 있으면 해당 지표는 그 값으로 대체
+  // 국민건강보험공단 한국인 참조표준 곡선(nhis-norms.json)이 있으면 해당 지표는 그 값을 사용
   const nhisFile = path.join(__dirname, "seed-data", "nhis-norms.json");
-  const nhis = existsSync(nhisFile) ? (JSON.parse(readFileSync(nhisFile, "utf-8")) as (K.NormRow & { scale?: string; logSd?: number | null; yearsPerSd?: number; regressionSlope?: number })[]) : [];
+  const nhis = existsSync(nhisFile) ? (JSON.parse(readFileSync(nhisFile, "utf-8")) as K.NormRow[]) : [];
   const replaced = new Set(nhis.map((r) => r.indicatorCode));
-  const norms = [...K.indicatorNorms.filter((n) => !replaced.has(n.indicatorCode)), ...nhis.map(({ scale: _s, logSd: _l, yearsPerSd: _y, regressionSlope: _b, ...r }) => r)];
-  await prisma.indicatorNorm.createMany({ data: norms });
-  const tgLog = nhis.filter((r) => r.indicatorCode === "tg" && r.logSd != null && r.ageFrom >= 30 && r.ageFrom <= 70);
-  if (tgLog.length) {
-    const avg = (sex: string) => { const x = tgLog.filter((r) => r.sex === sex); return +(x.reduce((s, r) => s + r.logSd!, 0) / x.length).toFixed(3); };
-    await prisma.setting.update({ where: { key: "mets.logTgSd" }, data: { value: j({ M: avg("M"), F: avg("F") }), provisional: false } });
-  }
+  await prisma.indicatorNorm.createMany({ data: [...K.indicatorNorms.filter((n) => !replaced.has(n.indicatorCode)), ...nhis] });
   await prisma.disease.createMany({ data: K.diseases });
   await prisma.diseaseFactor.createMany({ data: K.diseaseFactors });
   await prisma.cancer.createMany({ data: K.cancers.map((c) => ({ ...c, screeningRule: c.screeningRule ? j(c.screeningRule) : null })) });

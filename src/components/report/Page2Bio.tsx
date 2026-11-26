@@ -58,7 +58,7 @@ export function Page2Bio({ r, refIndex, total }: { r: ReportResult; refIndex: Re
 
       <div style={{ display: "grid", gridTemplateColumns: "92px 1fr", fontSize: 11, color: "var(--muted)", fontWeight: 700, padding: "0 4px" }}>
         <span />
-        <div style={{ display: "grid", gridTemplateColumns: "128px 80px 1fr 96px 46px", gap: 8 }}><span>지표</span><span>내 수치</span><span>내 구간 (▼)</span><span style={{ gridColumn: "span 2" }}>평균 대비 나이 (−5 ← 0 → +5)</span></div>
+        <div style={{ display: "grid", gridTemplateColumns: "128px 80px 1fr 96px 46px", gap: 8 }}><span>지표</span><span>내 수치</span><span>내 구간 (▼)</span><span style={{ gridColumn: "span 2" }}>같은 나이 평균 대비 (−10 ← 0 → +10)</span></div>
       </div>
       <div className="stack" style={{ gap: 8 }}>
         {b.domains.map((d) => {
@@ -77,7 +77,7 @@ export function Page2Bio({ r, refIndex, total }: { r: ReportResult; refIndex: Re
                 {rows.map((ind) => (
                   <div key={ind.code} style={{ display: "grid", gridTemplateColumns: "128px 80px 1fr 96px 46px", gap: 8, alignItems: "center", padding: "4px 10px", borderBottom: "1px dashed #ece6f4" }}>
                     <div style={{ lineHeight: 1.2 }}><div style={{ fontSize: 13, fontWeight: 700 }}>{ind.name}</div>{(ind.subName || !ind.inComposite) && <div style={{ fontSize: 10, color: "var(--muted)" }}>{ind.subName}{!ind.inComposite && <span className="chip dim" style={{ marginLeft: ind.subName ? 4 : 0, padding: "0 6px" }} title={ind.note}>표시만</span>}</div>}</div>
-                    <div style={{ textAlign: "right" }}><b style={{ fontSize: 15 }}>{ind.display}</b> <span style={{ fontSize: 10, color: "var(--muted)" }}>{ind.unit}</span></div>
+                    <div style={{ textAlign: "right" }}><b style={{ fontSize: 15 }}>{ind.display}</b> <span style={{ fontSize: 10, color: "var(--muted)" }}>{ind.unit}</span>{ind.mean != null && <div style={{ fontSize: 9.5, color: "var(--muted)", lineHeight: 1.1 }}>평균 {ind.mean}</div>}</div>
                     <div>
                       <div style={{ position: "relative", height: 10 }}><span style={{ position: "absolute", left: `${ind.markerPct}%`, transform: "translateX(-50%)", fontSize: 10, lineHeight: 1 }}>▼</span></div>
                       <div style={{ display: "grid", gridTemplateColumns: `repeat(${ind.bands.length}, 1fr)`, gap: 2 }}>
@@ -91,7 +91,7 @@ export function Page2Bio({ r, refIndex, total }: { r: ReportResult; refIndex: Re
                     </div>
                     <div className="track" style={{ height: 6 }}>
                       <div className="tick" style={{ left: "50%", top: -3, bottom: -3 }} />
-                      <div className={`fill bar-${ind.level === "mid" ? "mid" : ind.level}`} style={ind.delta >= 0 ? { left: "50%", width: `${(Math.min(5, ind.delta) / 5) * 50}%` } : { right: "50%", width: `${(Math.min(5, -ind.delta) / 5) * 50}%` }} />
+                      <div className={`fill bar-${ind.level === "mid" ? "mid" : ind.level}`} style={ind.delta >= 0 ? { left: "50%", width: `${(Math.min(10, ind.delta) / 10) * 50}%` } : { right: "50%", width: `${(Math.min(10, -ind.delta) / 10) * 50}%` }} />
                     </div>
                     <b className={`fg-${ind.level}`} style={{ fontSize: 13, textAlign: "right", whiteSpace: "nowrap" }}>{signed(ind.delta)}</b>
                   </div>
@@ -102,7 +102,7 @@ export function Page2Bio({ r, refIndex, total }: { r: ReportResult; refIndex: Re
         })}
       </div>
       <p style={{ margin: 0, fontSize: 10.5, color: "var(--muted)" }}>
-        산출 방법: 지표마다 같은 성별·5세 연령구간 평균과의 차이를 나이 1세당 변화량으로 나눠 '몇 살 차이'로 바꾸고(지표당 ±5세), 영역·종합 생체나이는 단순 합이 아니라 노화를 잘 반영하는 지표일수록 큰 가중치(Klemera-Doubal 방식)로 합산해 ±10세로 제한합니다.<Cite ids={["BIO-1", "BIO-2", "BIO-3"]} refIndex={refIndex} />
+        산출 방법: 지표마다 같은 성별·같은 나이의 평균·표준편차(국민건강보험공단 한국인 참조표준)와 비교해 z 점수를 구하고, 표준정규분포로 나이 차이(=20×(백분위−0.5))로 바꿉니다. 평균이면 0세, 평균보다 1 표준편차 높으면 약 +6.8세이며 최대 ±10세입니다. 복용약으로 보정하지 않고 측정값 그대로 비교하며, 영역·종합 생체나이는 지표 나이의 가중평균(±10세)입니다.<Cite ids={["BIO-1", "BIO-2", "BIO-3"]} refIndex={refIndex} />
       </p>
     </Page>
   );

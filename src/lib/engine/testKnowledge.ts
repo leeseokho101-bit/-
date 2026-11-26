@@ -16,12 +16,12 @@ export function testKnowledge(): Knowledge {
   const pre = (s: string | null) => (s ?? "").split(/[;,]\s*/).filter(Boolean).map((r) => `DRUG-${r}`).join(",");
   return {
     settings: Object.fromEntries(K.settings.map((s) => [s.key, { value: s.value, provisional: s.provisional }])),
-    indicators: K.indicators.map((i) => Object.assign({ subName: null, note: null }, i)) as any,
+    indicators: K.indicators.map((i) => Object.assign({ subName: null, note: null, weight: 1 }, i)) as any,
     norms: (() => {
       let nhis: K.NormRow[] = [];
       try { nhis = JSON.parse(readFileSync(path.join(__dirname, "../../../prisma/seed-data/nhis-norms.json"), "utf-8")); } catch { /* 없으면 임시값 */ }
       const rep = new Set(nhis.map((r) => r.indicatorCode));
-      return [...K.indicatorNorms.filter((n) => !rep.has(n.indicatorCode)), ...nhis.map(({ indicatorCode, sex, ageFrom, ageTo, mean, sd, slope, residualSd, provisional, source }) => ({ indicatorCode, sex, ageFrom, ageTo, mean, sd, slope, residualSd, provisional, source }))];
+      return [...K.indicatorNorms.filter((n) => !rep.has(n.indicatorCode)), ...nhis];
     })(),
     diseases: K.diseases.map((d) => Object.assign({ maxOf: null, betaAge: null }, d)) as any,
     diseaseFactors: K.diseaseFactors.map((f) => Object.assign({ sex: "B", hr: null, perUnit: null, refValue: null, targetValue: null, threshold: null, loading: null, modifiable: true, provisional: false }, f)) as any,

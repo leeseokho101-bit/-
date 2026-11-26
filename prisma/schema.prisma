@@ -209,28 +209,27 @@ model Indicator {
   subName     String?
   unit        String
   domain      String // BODY | VASCULAR | LIVER | KIDNEY
-  direction   Int // +1 높을수록 나쁨, -1 낮을수록 나쁨, 0 범주형/양방향
-  inComposite Boolean // 종합 생체나이 반영 여부 (|r|<0.1 이면 false)
+  direction   Int // +1 높을수록 나쁨, -1 낮을수록 나쁨, 0 범주형
+  inComposite Boolean // 영역·종합 생체나이 가중평균에 넣을지
+  weight      Float   @default(1) // 영역·종합 생체나이 가중평균 가중치
   bands       String // JSON [{label, max?, level}] 결과지 구간(▼)
   sortOrder   Int
   note        String?
-  norms       IndicatorNorm[]
 }
 
-// 성별·5세 연령구간 기준값 (국민건강영양조사/공단 표본코호트에서 추정해 교체)
+// 성별·5세 연령구간 기준값: 같은 성별·나이의 평균과 표준편차
+// (국민건강보험공단 한국인 참조표준 곡선, 없는 지표는 초안값)
 model IndicatorNorm {
-  id            Int       @id @default(autoincrement())
-  indicatorCode String
+  id            Int     @id @default(autoincrement())
+  indicatorCode String // Indicator.code 또는 엔진 보조 지표(totalChol)
   sex           String
   ageFrom       Int
   ageTo         Int
-  mean          Float // μ
-  sd            Float // 집단 표준편차 (MetS-Z 등에 사용)
-  slope         Float // b : 나이 1세당 변화량
-  residualSd    Float // s : 나이로 설명되지 않는 잔차 SD
-  provisional   Boolean   @default(true)
+  scale         String  @default("NORMAL") // NORMAL: 산술 평균·SD / LOG: 기하평균·기하SD(배수)
+  mean          Float
+  sd            Float
+  provisional   Boolean @default(true)
   source        String?
-  indicator     Indicator @relation(fields: [indicatorCode], references: [code], onDelete: Cascade)
 
   @@unique([indicatorCode, sex, ageFrom])
 }

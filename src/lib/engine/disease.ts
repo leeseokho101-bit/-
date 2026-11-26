@@ -1,18 +1,24 @@
 /**
- * 질환별 위험나이 — 「생체나이·질환별 위험나이 산출 로직」 5~6단계
- *  RiskAge = CA + clip( Σ βi (xi − xi_ref) / β_age, −10, +10 ),  βi = ln(HRi)
- *  대사증후군: Z = Σ λk zk,  MetSAge = CA + clip( (Z − Z̄) / g, −10, +10 )
- *  관리 인사이트: 감소폭 = βi (xi − xi_target) / β_age  (제한 전 값)
+ * 질환별 위험나이 — 지표 나이의 가중평균
+ *
+ *  위험나이 차이 = Σ(지표 나이 × 가중치) ÷ Σ 가중치     (최대 ±10세)
+ *   - 지표 나이 : 생체나이와 같은 방식 — 같은 성별·나이 평균 대비 z 를 표준정규분포로 환산 20×(Φ(z)−0.5)
+ *                 (혈압약 등 복용약으로 보정하지 않고 측정값 그대로)
+ *   - 예/아니오 요인(흡연·과음·운동 부족) : 해당하면 ln(위험비) ÷ β_age 세(최대 10), 아니면 0세
+ *   - 가중치 = ln(위험비) — 논문에서 영향이 큰 지표일수록 더 크게 반영
+ *  관리 인사이트: 그 지표를 같은 나이 평균(0세)으로 되돌리면 질환 나이가 '지표 나이 × 비중' 만큼 줄어듦
  */
-import { clip, indicatorValue, normFor, round1, roundHalf, type Facts } from "./facts";
-import { levelOfYears } from "./bioAge";
+import { clip, indicatorValue, round1, roundHalf, type Facts } from "./facts";
+import { indicatorAge, levelOfYears } from "./bioAge";
 import { setting, type Knowledge, type Level } from "./knowledge";
 
 export interface DiseaseFactorResult {
   code: string; label: string; display: string; present: boolean;
-  years: number; // 현재 기여 (세, + 는 위험을 올림)
+  indicatorYears: number; // 지표 자체의 나이 차이 (세)
+  weightShare: number; // 이 질환에서의 비중 (0~1)
+  years: number; // 질환 나이에 대한 기여 = 지표 나이 × 비중 (세, + 는 위험을 올림)
   reduction: number | null; // 관리 시 감소폭 (세)
-  maintainOnly: boolean; // 바꿀 수 없는 항목 → '목표 범위 유지'
+  maintainOnly: boolean;
   advice: string | null; citationIds: string[]; provisional: boolean;
 }
 export interface DiseaseRisk {
@@ -51,63 +57,36 @@ function metsCriteria(f: Facts) {
   return { list, count: list.filter((x) => x.hit).length };
 }
 
-function computeMets(f: Facts, k: Knowledge, d: Knowledge["diseases"][number]): DiseaseRisk {
-  const g = setting<Record<string, number>>(k, "mets.g", { M: 0.15, F: 0.15 })[f.sex];
-  const logSd = setting<Record<string, number>>(k, "mets.logTgSd", { M: 0.55, F: 0.5 })[f.sex];
-  const CLIP = setting<number>(k, "disease.riskClip", 10);
-  const factors: DiseaseFactorResult[] = [];
-  let Z = 0;
-  for (const df of k.diseaseFactors.filter((x) => x.diseaseCode === d.code)) {
-    const x = indicatorValue(f, df.factorCode);
-    const n = normFor(k, df.factorCode, f.sex, f.age);
-    if (x == null || !n) continue;
-    const dir = df.factorCode === "hdl" ? -1 : 1;
-    const z = df.factorCode === "tg" ? (Math.log(x) - Math.log(n.mean)) / logSd : dir * (x - n.mean) / n.sd;
-    const lam = df.loading ?? 0.2;
-    Z += lam * z;
-    const years = round1((lam * z) / g);
-    factors.push({
-      code: df.factorCode, label: df.label, display: displayOf(f, df.factorCode, df.label), present: years > 0, years,
-      reduction: years > 0 ? years : null, maintainOnly: false, advice: df.advice, citationIds: ids(df.citationIds), provisional: df.provisional,
-    });
-  }
-  const delta = roundHalf(clip(Z / g, -CLIP, CLIP));
-  const mc = metsCriteria(f);
-  return finish(f, d, factors, delta, { metsCriteria: mc.list, metsCount: mc.count });
-}
+const LOWER_WORSE = new Set(["hdl", "egfr"]);
 
-function computeHR(f: Facts, k: Knowledge, d: Knowledge["diseases"][number]): DiseaseRisk {
+function computeWeighted(f: Facts, k: Knowledge, d: Knowledge["diseases"][number]): DiseaseRisk {
   const CLIP = setting<number>(k, "disease.riskClip", 10);
-  const bAge = d.betaAge!;
-  const factors: DiseaseFactorResult[] = [];
-  let sum = 0;
+  const bAge = d.betaAge ?? Math.log(2) / 10;
+  const raw: { df: Knowledge["diseaseFactors"][number]; years: number; w: number; present: boolean; display: string; provisional: boolean }[] = [];
   for (const df of k.diseaseFactors.filter((x) => x.diseaseCode === d.code && (x.sex === "B" || x.sex === f.sex))) {
-    const beta = Math.log(df.hr ?? 1);
+    const w = Math.abs(Math.log(df.hr ?? 1));
     if (df.kind === "BINARY") {
       const present = f.flags.has(df.factorCode);
-      const years = present ? beta / bAge : 0;
-      sum += years;
-      factors.push({
-        code: df.factorCode, label: df.label, display: present ? (f.flagDetail[df.factorCode] ?? df.label) : df.label, present,
-        years: round1(years), reduction: present && df.modifiable ? round1(years) : null, maintainOnly: present && !df.modifiable,
-        advice: df.advice, citationIds: ids(df.citationIds), provisional: df.provisional,
-      });
+      raw.push({ df, w, present, years: present ? Math.min(CLIP, w / bAge) : 0, display: present ? (f.flagDetail[df.factorCode] ?? df.label) : df.label, provisional: df.provisional });
     } else {
-      const x = indicatorValue(f, df.factorCode);
-      if (x == null) continue;
-      const unit = df.perUnit ?? 1;
-      const years = (beta * (x - (df.refValue ?? 0)) / unit) / bAge;
-      sum += years;
-      const tgt = df.targetValue ?? df.refValue ?? x;
-      const worse = unit > 0 ? x > tgt : x < tgt;
-      factors.push({
-        code: df.factorCode, label: df.label, display: displayOf(f, df.factorCode, df.label), present: years > 0,
-        years: round1(years), reduction: worse ? round1((beta * (x - tgt) / unit) / bAge) : null, maintainOnly: false,
-        advice: df.advice, citationIds: ids(df.citationIds), provisional: df.provisional,
-      });
+      const a = indicatorAge(f, k, df.factorCode, LOWER_WORSE.has(df.factorCode) ? -1 : 1);
+      if (!a) continue; // 값이 없으면 이 지표는 빼고 나머지로 가중평균
+      raw.push({ df, w, present: a.years > 0, years: a.years, display: displayOf(f, df.factorCode, df.label), provisional: df.provisional || a.provisional });
     }
   }
-  return finish(f, d, factors, roundHalf(clip(sum, -CLIP, CLIP)));
+  const sw = raw.reduce((s, r) => s + r.w, 0) || 1;
+  const factors: DiseaseFactorResult[] = raw.map((r) => {
+    const share = r.w / sw, contrib = r.years * share;
+    return {
+      code: r.df.factorCode, label: r.df.label, display: r.display, present: r.present,
+      indicatorYears: round1(r.years), weightShare: Math.round(share * 1000) / 1000, years: round1(contrib),
+      reduction: contrib > 0 && r.df.modifiable ? round1(contrib) : null, maintainOnly: contrib > 0 && !r.df.modifiable,
+      advice: r.df.advice, citationIds: ids(r.df.citationIds), provisional: r.provisional,
+    };
+  });
+  const delta = roundHalf(clip(raw.reduce((s, r) => s + r.years * (r.w / sw), 0), -CLIP, CLIP));
+  const extra = d.code === "METS" ? (() => { const mc = metsCriteria(f); return { metsCriteria: mc.list, metsCount: mc.count }; })() : {};
+  return finish(f, d, factors, delta, extra);
 }
 
 function finish(f: Facts, d: Knowledge["diseases"][number], factors: DiseaseFactorResult[], delta: number, extra: Partial<DiseaseRisk> = {}): DiseaseRisk {
@@ -120,7 +99,7 @@ function finish(f: Facts, d: Knowledge["diseases"][number], factors: DiseaseFact
     : null;
   return {
     code: d.code, name: d.name, delta, riskAge: round1(f.age + delta), level: lv.level, levelLabel: lv.label,
-    rr: Math.round(Math.exp((d.betaAge ?? 0.1) * delta) * 100) / 100,
+    rr: Math.round(Math.exp((d.betaAge ?? Math.log(2) / 10) * delta) * 100) / 100,
     factors, causes, totalReduction, insight, bodyPart: d.bodyPart, citationIds: ids(d.citationIds),
     provisional: d.provisional || factors.some((x) => x.provisional), rank: 0, ...extra,
   };
@@ -129,8 +108,7 @@ function finish(f: Facts, d: Knowledge["diseases"][number], factors: DiseaseFact
 export function computeDiseases(f: Facts, k: Knowledge): DiseaseResult {
   const map: Record<string, DiseaseRisk> = {};
   for (const d of k.diseases) {
-    if (d.method === "METS_Z") map[d.code] = computeMets(f, k, d);
-    else if (d.method === "HR") map[d.code] = computeHR(f, k, d);
+    if (d.method !== "MAX_OF") map[d.code] = computeWeighted(f, k, d);
   }
   for (const d of k.diseases.filter((x) => x.method === "MAX_OF")) {
     const parts = (d.maxOf ?? "").split(",").map((c) => map[c]).filter(Boolean);
@@ -144,7 +122,7 @@ export function computeDiseases(f: Facts, k: Knowledge): DiseaseResult {
   const causeMap = new Map<string, CauseLink>();
   for (const d of list.filter((x) => x.code !== "CVD")) {
     for (const c of d.causes) {
-      const key = c.code === "HTN_140" ? "sbp" : c.code; // 고혈압 플래그와 수축기 혈압은 같은 원인
+      const key = c.code;
       const cur = causeMap.get(key) ?? { code: key, label: c.label, display: c.display, diseases: [], years: 0 };
       if (!cur.diseases.includes(d.code)) cur.diseases.push(d.code);
       cur.years += c.years;

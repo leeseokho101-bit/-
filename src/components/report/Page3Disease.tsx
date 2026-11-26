@@ -57,7 +57,7 @@ export function Page3Disease({ r, refIndex, total }: { r: ReportResult; refIndex
       </div>
 
       <div className="stack" style={{ gap: 8 }}>
-        <div className="h2"><Icon name="search" /> 질환별로 위험을 올리고 내린 지표 <span className="note">각 질환 나이가 어떤 수치 때문에 정해졌는지 (+ 올림 / − 내림)</span></div>
+        <div className="h2"><Icon name="search" /> 질환별로 위험을 올리고 내린 지표 <span className="note">질환 나이 = Σ(지표 나이 × 비중) — 비중은 논문 위험비로 정한 가중치</span></div>
         <div className="r-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 8 }}>
           {mets?.metsCriteria && (
             <div className="box" style={{ padding: "8px 10px", background: "#fffaf7", borderColor: "var(--risk-line)" }}>
@@ -78,8 +78,9 @@ export function Page3Disease({ r, refIndex, total }: { r: ReportResult; refIndex
                 <span className={`fg-${d.level}`} style={{ fontWeight: 800, fontSize: 14 }}>{signed(d.delta)}</span>
               </div>
               {d.factors.filter((f) => f.years !== 0 || f.present).sort((a, b) => b.years - a.years).slice(0, 4).map((f) => (
-                <div key={f.code} style={{ display: "grid", gridTemplateColumns: "1fr 44px", gap: 6, fontSize: 11.5, padding: "2px 0", alignItems: "center" }}>
-                  <span style={{ color: f.years > 0 ? "var(--ink)" : "var(--muted)" }}>{f.display}{f.maintainOnly && <span className="chip dim" style={{ marginLeft: 4 }}>유지 관리</span>}</span>
+                <div key={f.code} style={{ display: "grid", gridTemplateColumns: "1fr 76px 40px", gap: 4, fontSize: 11.5, padding: "2px 0", alignItems: "center" }}>
+                  <span style={{ color: f.years > 0 ? "var(--ink)" : "var(--muted)" }}>{f.display}</span>
+                  <span style={{ fontSize: 10, color: "var(--muted)", textAlign: "right", whiteSpace: "nowrap" }}>{signed(f.indicatorYears)}×{Math.round(f.weightShare * 100)}%</span>
                   <b className={f.years > 0 ? "fg-risk" : "fg-ok"} style={{ textAlign: "right" }}>{signed(f.years)}</b>
                 </div>
               ))}

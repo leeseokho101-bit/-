@@ -132,9 +132,20 @@ export function indicatorValue(f: Facts, code: string): number | null {
   return typeof v === "number" ? v : null;
 }
 
+/**
+ * 같은 성별·나이의 평균·표준편차. 5세 구간 중앙 나이(20~24세 → 22세 …) 사이를 선형 보간해
+ * 실제 나이 그대로(예: 40세)의 값을 돌려줍니다. 범위 밖은 끝 구간 값.
+ */
 export function normFor(k: Knowledge, code: string, sex: Sex, age: number) {
-  return k.norms.find((n) => n.indicatorCode === code && n.sex === sex && age >= n.ageFrom && age <= n.ageTo)
-    ?? k.norms.filter((n) => n.indicatorCode === code && n.sex === sex).sort((a, b) => Math.abs(a.ageFrom - age) - Math.abs(b.ageFrom - age))[0];
+  const rows = k.norms.filter((n) => n.indicatorCode === code && n.sex === sex).sort((a, b) => a.ageFrom - b.ageFrom);
+  if (!rows.length) return undefined;
+  const mid = (n: (typeof rows)[number]) => n.ageFrom + 2;
+  if (age <= mid(rows[0])) return rows[0];
+  if (age >= mid(rows[rows.length - 1])) return rows[rows.length - 1];
+  const i = rows.findIndex((n, j) => j < rows.length - 1 && age >= mid(n) && age <= mid(rows[j + 1]));
+  const lo = rows[i], hi = rows[i + 1];
+  const t = (age - mid(lo)) / (mid(hi) - mid(lo));
+  return { ...lo, mean: lo.mean + (hi.mean - lo.mean) * t, sd: lo.sd + (hi.sd - lo.sd) * t, provisional: lo.provisional || hi.provisional };
 }
 
 export const clip = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));

@@ -1,12 +1,13 @@
 import type { ReportResult } from "@/lib/engine";
 import type { PriorityItem } from "@/lib/engine/priorities";
+import { RISK_YEARS } from "@/lib/engine/bioAge";
 import { Cite, Icon, Legend, Page, signed, type L } from "./ui";
 
 const LV_COLOR: Record<L, string> = { ok: "var(--ok-bar)", mid: "var(--mid-bar)", warn: "var(--warn-bar)", risk: "var(--risk-bar)" };
 
 function Gauge({ delta }: { delta: number }) {
   const R = 92, cx = 110, cy = 104;
-  const pt = (v: number, r = R) => { const t = Math.PI * (1 - (Math.max(-8, Math.min(8, v)) + 8) / 16); return [cx + r * Math.cos(t), cy - r * Math.sin(t)]; };
+  const pt = (v: number, r = R) => { const t = Math.PI * (1 - (Math.max(-10, Math.min(10, v)) + 10) / 20); return [cx + r * Math.cos(t), cy - r * Math.sin(t)]; };
   const arc = (a: number, b: number, color: string) => {
     const [x1, y1] = pt(a), [x2, y2] = pt(b);
     return <path d={`M${x1} ${y1} A${R} ${R} 0 0 1 ${x2} ${y2}`} stroke={color} strokeWidth="16" fill="none" />;
@@ -14,10 +15,10 @@ function Gauge({ delta }: { delta: number }) {
   const [nx, ny] = pt(delta, R - 26);
   return (
     <svg viewBox="0 0 220 124" width="196" height="110" role="img" aria-label={`생체나이 차이 ${signed(delta)}`}>
-      {arc(-8, -0.15, "#6f8ee8")}{arc(0.15, 2, "#f0b062")}{arc(2.15, 8, "#e26a5f")}
+      {arc(-10, -0.5, "#6f8ee8")}{arc(-0.3, RISK_YEARS - 0.2, "#f0b062")}{arc(RISK_YEARS, 10, "#e26a5f")}
       <line x1={cx} y1={cy} x2={nx} y2={ny} stroke="#1f1b2e" strokeWidth="5" strokeLinecap="round" />
       <circle cx={cx} cy={cy} r="9" fill="#1f1b2e" />
-      <text x="16" y="122" fontSize="10" fill="#5a5468">−8세</text><text x="182" y="122" fontSize="10" fill="#5a5468">+8세</text>
+      <text x="16" y="122" fontSize="10" fill="#5a5468">−10세</text><text x="176" y="122" fontSize="10" fill="#5a5468">+10세</text>
       <text x={cx} y="10" fontSize="10" fill="#5a5468" textAnchor="middle">실제 나이</text>
     </svg>
   );
@@ -103,7 +104,7 @@ export function Page1Summary({ r, refIndex, total }: { r: ReportResult; refIndex
                 <span className={`chip ${d.level}`}>{d.levelLabel}</span>
               </div>
               <div className={`fg-${d.level}`} style={{ fontSize: 22, fontWeight: 800, lineHeight: 1 }}>{signed(d.delta)}</div>
-              <div className="track"><div className="tick" style={{ left: "50%" }} /><div className="dot" style={{ left: `${50 + (Math.max(-5, Math.min(5, d.delta)) / 5) * 45}%`, background: LV_COLOR[d.level] }} /></div>
+              <div className="track"><div className="tick" style={{ left: "50%" }} /><div className="dot" style={{ left: `${50 + (Math.max(-10, Math.min(10, d.delta)) / 10) * 45}%`, background: LV_COLOR[d.level] }} /></div>
               <div style={{ fontSize: 11, color: "var(--muted)", background: "#f7f5fa", borderRadius: 6, padding: "4px 8px" }}>
                 {d.raisedBy.length ? <>올린 지표: {d.raisedBy.map((x) => `${x.name} ${signed(x.delta)}`).join(" · ")}</> : "모든 지표가 나이보다 양호"}
               </div>

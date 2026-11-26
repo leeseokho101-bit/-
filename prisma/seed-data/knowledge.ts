@@ -20,15 +20,15 @@ type Band = { label: string; max?: number; level: "ok" | "warn" | "risk" | "mid"
 
 export const indicators: {
   code: string; name: string; subName?: string; unit: string; domain: string;
-  direction: number; inComposite: boolean; bands: Band[] | { M: Band[]; F: Band[] }; sortOrder: number; note?: string;
+  direction: number; inComposite: boolean; weight?: number; bands: Band[] | { M: Band[]; F: Band[] }; sortOrder: number; note?: string;
 }[] = [
-  { code: "bmi", name: "체질량지수", subName: "BMI", unit: "kg/m²", domain: "BODY", direction: 0, inComposite: true, sortOrder: 1,
-    note: "18.5~22.9는 0세, 벗어난 쪽만 가산 (저체중도 감점)",
+  { code: "bmi", name: "체질량지수", subName: "BMI", unit: "kg/m²", domain: "BODY", direction: 1, inComposite: true, sortOrder: 1,
+    note: "같은 성별·나이 평균보다 높으면 +, 낮으면 −. 단 저체중(18.5 미만)은 평균에서 떨어진 만큼 + 로 봄",
     bands: [{ label: "저체중", max: 18.4, level: "warn" }, { label: "정상", max: 22.9, level: "ok" }, { label: "과체중", max: 24.9, level: "warn" }, { label: "비만", level: "risk" }] },
   { code: "waist", name: "허리둘레", unit: "cm", domain: "BODY", direction: 1, inComposite: true, sortOrder: 2,
     bands: { M: [{ label: "정상", max: 89.9, level: "ok" }, { label: "복부비만", level: "risk" }], F: [{ label: "정상", max: 84.9, level: "ok" }, { label: "복부비만", level: "risk" }] } },
   { code: "sbp", name: "수축기 혈압", unit: "mmHg", domain: "VASCULAR", direction: 1, inComposite: true, sortOrder: 3,
-    note: "복약 중이면 측정값 그대로 사용",
+    note: "혈압약 복용 여부와 관계없이 측정값을 같은 성별·나이 평균과 비교",
     bands: [{ label: "정상", max: 119, level: "ok" }, { label: "전단계", max: 139, level: "warn" }, { label: "1기", max: 159, level: "risk" }, { label: "2기", level: "risk" }] },
   { code: "dbp", name: "이완기 혈압", unit: "mmHg", domain: "VASCULAR", direction: 1, inComposite: true, sortOrder: 4,
     bands: [{ label: "정상", max: 79, level: "ok" }, { label: "전단계", max: 89, level: "warn" }, { label: "1기", max: 99, level: "risk" }, { label: "2기", level: "risk" }] },
@@ -37,7 +37,6 @@ export const indicators: {
   { code: "hdl", name: "HDL 콜레스테롤", subName: "좋은 콜레스테롤", unit: "mg/dL", domain: "VASCULAR", direction: -1, inComposite: true, sortOrder: 6,
     bands: [{ label: "낮음", max: 39, level: "risk" }, { label: "보통", max: 59, level: "warn" }, { label: "좋음", level: "ok" }] },
   { code: "ldl", name: "LDL 콜레스테롤", subName: "나쁜 콜레스테롤", unit: "mg/dL", domain: "VASCULAR", direction: 1, inComposite: true, sortOrder: 7,
-    note: "남성은 고령에서 나이에 따라 낮아지는 경향 → 남성은 종합 산출에서 제외하고 표시만",
     bands: [{ label: "정상", max: 129, level: "ok" }, { label: "경계", max: 159, level: "warn" }, { label: "높음", level: "risk" }] },
   { code: "fbg", name: "공복혈당", unit: "mg/dL", domain: "VASCULAR", direction: 1, inComposite: true, sortOrder: 8,
     bands: [{ label: "정상", max: 99, level: "ok" }, { label: "공복장애", max: 125, level: "warn" }, { label: "당뇨 범위", level: "risk" }] },
@@ -52,43 +51,33 @@ export const indicators: {
   { code: "egfr", name: "사구체여과율", subName: "eGFR", unit: "mL/min", domain: "KIDNEY", direction: -1, inComposite: true, sortOrder: 13,
     bands: [{ label: "감소", max: 59, level: "risk" }, { label: "경계", max: 89, level: "warn" }, { label: "정상", level: "ok" }] },
   { code: "urineProtein", name: "요단백", unit: "", domain: "KIDNEY", direction: 0, inComposite: true, sortOrder: 14,
-    note: "범주형: 음성 0세, 약양성 +1세, 양성 +3세 (제안값, 기준 인구로 보정 필요)",
+    note: "범주형(분포 없음): 음성 −1세, 약양성 +3세, 양성 +6세 (제안값)",
     bands: [{ label: "음성", level: "ok" }, { label: "약양성", level: "warn" }, { label: "양성", level: "risk" }] },
 ];
 
 /**
- * 성별 기준값 — 40세 기준 평균(m40), 나이 1세당 기울기(b), 집단 SD(sd), 회귀 잔차 SD(s).
- * 5세 구간 평균 = m40 + b × (구간 중앙 나이 − 40).
- * ⚠ 임시값. 국민건강영양조사 또는 공단 표본코호트로 성별·5세 구간 회귀를 돌려 교체하세요.
+ * 같은 성별·나이 평균(μ)과 표준편차(σ) — 공단 참조표준 곡선이 없는 지표만 여기서 만듭니다.
+ * (허리·혈압·혈당·중성지방·HDL·LDL·eGFR·총콜레스테롤은 nhis-norms.json 의 공단 값, AST·ALT·감마GTP 는 초안값)
+ * 5세 구간 평균 = m40 + 연간 변화 × (구간 중앙 나이 − 40).
+ * ⚠ 임시값. 국민건강영양조사 등으로 교체하세요.
  */
-const normParams: Record<string, { M: number[]; F: number[] }> = {
-  //            m40,   b,      sd,    s
-  bmi:        { M: [24.6, 0.02, 3.2, 3.1], F: [22.8, 0.06, 3.3, 3.2] },
-  waist:      { M: [86, 0.15, 8.5, 8.2], F: [77, 0.3, 8.6, 8.0] },
-  sbp:        { M: [121, 0.45, 14, 13], F: [113, 0.65, 15, 13] },
-  dbp:        { M: [79, 0.1, 10, 10], F: [73, 0.2, 9.5, 9.2] },
-  tg:         { M: [155, 0.4, 100, 96], F: [100, 1.2, 62, 57] },
-  hdl:        { M: [47, -0.05, 11, 11], F: [56, -0.1, 13, 13] },
-  ldl:        { M: [121, -0.15, 33, 33], F: [112, 0.9, 31, 29] },
-  fbg:        { M: [100, 0.35, 22, 21], F: [94, 0.4, 18, 17] },
-  ast:        { M: [26, 0.05, 12, 12], F: [21, 0.12, 9, 9] },
-  alt:        { M: [30, -0.15, 19, 19], F: [18, 0.1, 12, 12] },
-  ggt:        { M: [45, 0.1, 50, 50], F: [20, 0.3, 20, 19] },
-  creatinine: { M: [0.98, 0.003, 0.17, 0.16], F: [0.72, 0.002, 0.13, 0.12] },
-  egfr:       { M: [95, -0.8, 14, 12], F: [100, -0.85, 14, 12] },
+const normParams: Record<string, { M: [number, number, number]; F: [number, number, number] }> = {
+  //             m40,  연간변화, σ
+  bmi:        { M: [24.6, 0.0, 3.2], F: [22.8, 0.06, 3.3] },
+  creatinine: { M: [0.98, 0.003, 0.17], F: [0.72, 0.002, 0.13] },
 };
 
-export type NormRow = { indicatorCode: string; sex: string; ageFrom: number; ageTo: number; mean: number; sd: number; slope: number; residualSd: number; provisional: boolean; source: string };
+export type NormRow = { indicatorCode: string; sex: string; ageFrom: number; ageTo: number; scale: string; mean: number; sd: number; provisional: boolean; source: string };
 export const indicatorNorms: NormRow[] = Object.entries(normParams).flatMap(([code, bySex]) =>
   (["M", "F"] as const).flatMap((sex) => {
-    const [m40, b, sd, s] = bySex[sex];
-    const rows = [];
+    const [m40, b, sd] = bySex[sex];
+    const rows: NormRow[] = [];
     for (let from = 20; from <= 80; from += 5) {
       const mid = from + 2;
       rows.push({
-        indicatorCode: code, sex, ageFrom: from, ageTo: from === 80 ? 120 : from + 4,
-        mean: +(m40 + b * (mid - 40)).toFixed(3), sd, slope: b, residualSd: s,
-        provisional: true, source: "임시값 — 국민건강영양조사/공단 표본코호트로 교체 필요",
+        indicatorCode: code, sex, ageFrom: from, ageTo: from === 80 ? 120 : from + 4, scale: "NORMAL",
+        mean: +(m40 + b * (mid - 40)).toFixed(3), sd,
+        provisional: true, source: "임시값 — 국민건강영양조사 등으로 교체 필요",
       });
     }
     return rows;
@@ -98,17 +87,10 @@ export const indicatorNorms: NormRow[] = Object.entries(normParams).flatMap(([co
 // ───────────────────────── 운영 파라미터 ─────────────────────────
 
 export const settings = [
-  { key: "kdm.indicatorClip", value: 5, description: "지표별 생체나이 제한 ±5세", provisional: false },
-  { key: "kdm.compositeClip", value: 10, description: "종합·영역 생체나이 제한 ±10세", provisional: false },
-  { key: "kdm.sBA", value: { M: 8, F: 8 }, description: "KDM 실제나이 항 s_BA (성별) — 기준 인구에서 추정", provisional: true },
-  { key: "kdm.urineProteinYears", value: { NEG: 0, TRACE: 1, POS: 3 }, description: "요단백 범주별 가산 (제안값)", provisional: true },
-  { key: "kdm.urineProteinWeight", value: 0.002, description: "요단백 KDM 가중치 (제안값)", provisional: true },
-  { key: "kdm.bmiNormalBand", value: [18.5, 22.9], description: "BMI 0세 구간", provisional: false },
-  { key: "kdm.bmiYearsPerUnit", value: 0.6, description: "BMI 정상구간 이탈 1 kg/m²당 나이 환산 (제안값)", provisional: true },
-  { key: "kdm.rankSd", value: 3, description: "동일 성·연령 내 (생체나이−실제나이) 분포 SD — 100명 중 순위 계산용", provisional: true },
+  { key: "bio.capYears", value: 10, description: "지표별·영역·종합 생체나이 최대 ±10세 (표준정규분포 환산 20×(Φ(z)−0.5))", provisional: false },
+  { key: "bio.urineProteinYears", value: { NEG: -1, TRACE: 3, POS: 6 }, description: "요단백 범주별 나이 (분포가 없는 범주형, 제안값)", provisional: true },
+  { key: "bio.bmiUnderweight", value: 18.5, description: "이 미만 BMI 는 평균에서 떨어진 만큼 + 나이 (저체중 보호)", provisional: false },
   { key: "disease.riskClip", value: 10, description: "질환별 위험나이 제한 ±10세", provisional: false },
-  { key: "mets.g", value: { M: 0.15, F: 0.15 }, description: "나이 1세당 MetS-Z 증가량 g — 한국인 모델[BIO-4]로 재추정", provisional: true },
-  { key: "mets.logTgSd", value: { M: 0.55, F: 0.5 }, description: "ln(중성지방) 집단 SD", provisional: true },
   { key: "cancer.levels", value: [{ max: 0.8, label: "낮음", level: "ok" }, { max: 0.95, label: "다소 낮음", level: "ok" }, { max: 1.2, label: "평균", level: "mid" }, { max: 2, label: "다소 높음", level: "warn" }, { label: "높음", level: "risk" }], description: "상대위험 5단계 표시 구간", provisional: true },
   { key: "cancer.ggtHigh", value: { M: 77, F: 35 }, description: "γ-GTP 최고 구간 하한 (KCPS 5분위 최상위 근사, 원문 확인 필요)", provisional: true },
   { key: "cancer.minAge", value: 40, description: "암 위험도 대상 연령 (40세 이상)", provisional: false },
@@ -125,42 +107,48 @@ export const settings = [
 // ───────────────────────── 질환별 위험나이 ─────────────────────────
 
 export const diseases = [
-  { code: "METS", name: "대사증후군", method: "METS_Z", betaAge: null, bodyPart: "ABDOMEN", provisional: true, citationIds: "BIO-4,BIO-5,BIO-6", sortOrder: 1 },
-  { code: "DEMENTIA", name: "치매", method: "HR", betaAge: LN2 / 5, bodyPart: "BRAIN", provisional: true, citationIds: "BIO-7,BIO-8,BIO-9,BIO-15", sortOrder: 2 },
-  { code: "STROKE", name: "뇌혈관질환", method: "HR", betaAge: LN2 / 10, bodyPart: "BRAIN", provisional: true, citationIds: "BIO-10,BIO-11,BIO-16", sortOrder: 3 },
+  { code: "METS", name: "대사증후군", method: "WEIGHTED", betaAge: Math.log(2) / 10, bodyPart: "ABDOMEN", provisional: true, citationIds: "BIO-4,BIO-5,BIO-6", sortOrder: 1 },
+  { code: "DEMENTIA", name: "치매", method: "WEIGHTED", betaAge: LN2 / 5, bodyPart: "BRAIN", provisional: true, citationIds: "BIO-7,BIO-8,BIO-9,BIO-15", sortOrder: 2 },
+  { code: "STROKE", name: "뇌혈관질환", method: "WEIGHTED", betaAge: LN2 / 10, bodyPart: "BRAIN", provisional: true, citationIds: "BIO-10,BIO-11,BIO-16", sortOrder: 3 },
   { code: "CVD", name: "심혈관질환", method: "MAX_OF", maxOf: "STROKE,CHD", bodyPart: "HEART", provisional: true, citationIds: "BIO-11,BIO-12,BIO-13", sortOrder: 4 },
-  { code: "CHD", name: "관상동맥질환", method: "HR", betaAge: LN2 / 8, bodyPart: "HEART", provisional: true, citationIds: "BIO-10,BIO-12", sortOrder: 5 },
+  { code: "CHD", name: "관상동맥질환", method: "WEIGHTED", betaAge: LN2 / 8, bodyPart: "HEART", provisional: true, citationIds: "BIO-10,BIO-12", sortOrder: 5 },
 ];
 
+/**
+ * 질환별 위험나이 = Σ(지표 나이 × 가중치) ÷ Σ 가중치  (최대 ±10세)
+ *  - INDICATOR : 생체나이와 같은 방식(같은 성별·나이 평균 대비 표준정규분포)으로 구한 지표 나이를 그대로 사용
+ *  - BINARY    : 흡연·과음·운동 부족 등 예/아니오 — 해당하면 ln(위험비) ÷ β_age 세(최대 10), 아니면 0세
+ *  - 가중치 = ln(위험비) — 논문 위험비가 클수록 그 지표가 질환 나이에 더 크게 반영
+ */
 export const diseaseFactors = [
-  // 대사증후군: MetS-Z 5요소 (λ = 성별 적재치, 한국인 모델로 재추정 전까지 동일 가중 임시값)
-  { diseaseCode: "METS", factorCode: "waist", label: "허리둘레", kind: "METS_Z", loading: 0.2, provisional: true, citationIds: "BIO-5", advice: "허리 2cm 줄이기부터" },
-  { diseaseCode: "METS", factorCode: "sbp", label: "수축기 혈압", kind: "METS_Z", loading: 0.2, provisional: true, citationIds: "BIO-5", advice: "혈압 130/85 미만" },
-  { diseaseCode: "METS", factorCode: "tg", label: "중성지방", kind: "METS_Z", loading: 0.2, provisional: true, citationIds: "BIO-5", advice: "술·단순당 줄이기" },
-  { diseaseCode: "METS", factorCode: "hdl", label: "HDL", kind: "METS_Z", loading: 0.2, provisional: true, citationIds: "BIO-5", advice: "걷기·좋은 지방" },
-  { diseaseCode: "METS", factorCode: "fbg", label: "공복혈당", kind: "METS_Z", loading: 0.2, provisional: true, citationIds: "BIO-5", advice: "단 음료 끊기" },
+  // 대사증후군: 진단 5요소 (가중치 = 적재치 λ, 한국인 모델로 재추정 전까지 같은 비중)
+  { diseaseCode: "METS", factorCode: "waist", label: "허리둘레", kind: "INDICATOR", hr: Math.exp(0.2), provisional: true, citationIds: "BIO-4,BIO-5", advice: "허리 2cm 줄이기부터" },
+  { diseaseCode: "METS", factorCode: "sbp", label: "수축기 혈압", kind: "INDICATOR", hr: Math.exp(0.2), provisional: true, citationIds: "BIO-4,BIO-5", advice: "혈압 130/85 미만" },
+  { diseaseCode: "METS", factorCode: "tg", label: "중성지방", kind: "INDICATOR", hr: Math.exp(0.2), provisional: true, citationIds: "BIO-4,BIO-5", advice: "술·단순당 줄이기" },
+  { diseaseCode: "METS", factorCode: "hdl", label: "HDL", kind: "INDICATOR", hr: Math.exp(0.2), provisional: true, citationIds: "BIO-4,BIO-5", advice: "걷기·좋은 지방" },
+  { diseaseCode: "METS", factorCode: "fbg", label: "공복혈당", kind: "INDICATOR", hr: Math.exp(0.2), provisional: true, citationIds: "BIO-4,BIO-5", advice: "단 음료 끊기" },
 
-  // 치매: Lancet 2024 위원회 위험비 (문서 표 그대로), β_age = ln2/5
-  { diseaseCode: "DEMENTIA", factorCode: "DIABETES", label: "당뇨", kind: "BINARY", hr: 1.7, threshold: "공복혈당 126 이상 또는 당뇨 진단", modifiable: false, citationIds: "BIO-7", advice: "혈당 목표 범위 유지" },
-  { diseaseCode: "DEMENTIA", factorCode: "LDL_GT116", label: "LDL 콜레스테롤", kind: "BINARY", hr: 1.33, threshold: "116 mg/dL 초과", targetValue: 116, citationIds: "BIO-7", advice: "LDL 116 이하" },
-  { diseaseCode: "DEMENTIA", factorCode: "OBESITY_BMI30", label: "비만", kind: "BINARY", hr: 1.3, threshold: "BMI 30 이상", citationIds: "BIO-7", advice: "BMI 30 미만" },
-  { diseaseCode: "DEMENTIA", factorCode: "SMOKING_CURRENT", label: "흡연", kind: "BINARY", hr: 1.3, threshold: "현재 흡연", citationIds: "BIO-7", advice: "담배 끊기" },
-  { diseaseCode: "DEMENTIA", factorCode: "HTN_140", label: "고혈압", kind: "BINARY", hr: 1.2, threshold: "수축기 140 이상 또는 고혈압 진단", targetValue: 140, citationIds: "BIO-7,BIO-8", advice: "혈압 140 미만" },
-  { diseaseCode: "DEMENTIA", factorCode: "ALCOHOL_GT168", label: "과음", kind: "BINARY", hr: 1.2, threshold: "주 알코올 168 g 초과", citationIds: "BIO-7", advice: "술은 주 1회 이하" },
-  { diseaseCode: "DEMENTIA", factorCode: "INACTIVE", label: "운동 부족", kind: "BINARY", hr: 1.2, threshold: "주 150분 미만 중강도 활동", citationIds: "BIO-7", advice: "하루 30분 걷기" },
+  // 치매: Lancet 2024 위원회 위험비를 가중치로 (β_age = ln2/5)
+  { diseaseCode: "DEMENTIA", factorCode: "fbg", label: "공복혈당(당뇨)", kind: "INDICATOR", hr: 1.7, citationIds: "BIO-7,BIO-8", advice: "혈당 목표 범위 유지" },
+  { diseaseCode: "DEMENTIA", factorCode: "ldl", label: "LDL 콜레스테롤", kind: "INDICATOR", hr: 1.33, citationIds: "BIO-7", advice: "LDL 116 이하" },
+  { diseaseCode: "DEMENTIA", factorCode: "bmi", label: "체질량지수(비만)", kind: "INDICATOR", hr: 1.3, citationIds: "BIO-7", advice: "체중 관리" },
+  { diseaseCode: "DEMENTIA", factorCode: "sbp", label: "수축기 혈압", kind: "INDICATOR", hr: 1.2, citationIds: "BIO-7,BIO-8", advice: "혈압 140 미만" },
+  { diseaseCode: "DEMENTIA", factorCode: "SMOKING_CURRENT", label: "흡연", kind: "BINARY", hr: 1.3, citationIds: "BIO-7", advice: "담배 끊기" },
+  { diseaseCode: "DEMENTIA", factorCode: "ALCOHOL_GT168", label: "과음", kind: "BINARY", hr: 1.2, citationIds: "BIO-7", advice: "술은 주 1회 이하" },
+  { diseaseCode: "DEMENTIA", factorCode: "INACTIVE", label: "운동 부족", kind: "BINARY", hr: 1.2, citationIds: "BIO-7", advice: "하루 30분 걷기" },
 
-  // 뇌혈관(KSRP) — 수축기 20 mmHg당 2배[BIO-10]; 그 외 β 는 원문 표에서 옮기기 전 임시값
-  { diseaseCode: "STROKE", factorCode: "sbp", label: "수축기 혈압", kind: "CONTINUOUS", hr: 2.0, perUnit: 20, refValue: 120, targetValue: 120, citationIds: "BIO-10,BIO-11", advice: "혈압 140/90 미만 유지" },
-  { diseaseCode: "STROKE", factorCode: "DIABETES", label: "당뇨", kind: "BINARY", hr: 1.8, modifiable: false, provisional: true, citationIds: "BIO-11", advice: "혈당 목표 범위 유지" },
+  // 뇌혈관(KSRP) — 수축기 20 mmHg당 2배[BIO-10]; 그 외 위험비는 원문 표에서 옮기기 전 임시값
+  { diseaseCode: "STROKE", factorCode: "sbp", label: "수축기 혈압", kind: "INDICATOR", hr: 2.0, citationIds: "BIO-10,BIO-11", advice: "혈압 140/90 미만 유지" },
+  { diseaseCode: "STROKE", factorCode: "fbg", label: "공복혈당(당뇨)", kind: "INDICATOR", hr: 1.8, provisional: true, citationIds: "BIO-11", advice: "혈당 목표 범위 유지" },
+  { diseaseCode: "STROKE", factorCode: "totalChol", label: "총콜레스테롤", kind: "INDICATOR", hr: 1.1, provisional: true, citationIds: "BIO-11", advice: "총콜레스테롤 200 미만" },
   { diseaseCode: "STROKE", factorCode: "SMOKING_CURRENT", label: "흡연", kind: "BINARY", hr: 1.7, provisional: true, citationIds: "BIO-11", advice: "담배 끊기" },
-  { diseaseCode: "STROKE", factorCode: "totalChol", label: "총콜레스테롤", kind: "CONTINUOUS", hr: 1.1, perUnit: 40, refValue: 200, targetValue: 200, provisional: true, citationIds: "BIO-11", advice: "총콜레스테롤 200 미만" },
 
-  // 관상동맥(Korean Heart Study 최적 모델) — SBP 외 β 임시값
-  { diseaseCode: "CHD", factorCode: "sbp", label: "수축기 혈압", kind: "CONTINUOUS", hr: 2.0, perUnit: 20, refValue: 120, targetValue: 120, citationIds: "BIO-10,BIO-12", advice: "혈압 140/90 미만 유지" },
-  { diseaseCode: "CHD", factorCode: "ldl", label: "LDL 콜레스테롤", kind: "CONTINUOUS", hr: 1.4, perUnit: 40, refValue: 100, targetValue: 100, provisional: true, citationIds: "BIO-12", advice: "LDL 100 미만" },
-  { diseaseCode: "CHD", factorCode: "hdl", label: "HDL 콜레스테롤", kind: "CONTINUOUS", hr: 1.2, perUnit: -10, refValue: 60, targetValue: 60, provisional: true, citationIds: "BIO-12", advice: "걷기로 HDL 올리기" },
-  { diseaseCode: "CHD", factorCode: "tg", label: "중성지방", kind: "CONTINUOUS", hr: 1.1, perUnit: 100, refValue: 150, targetValue: 150, provisional: true, citationIds: "BIO-12", advice: "중성지방 150 미만" },
-  { diseaseCode: "CHD", factorCode: "DIABETES", label: "당뇨", kind: "BINARY", hr: 2.0, modifiable: false, provisional: true, citationIds: "BIO-12", advice: "혈당 목표 범위 유지" },
+  // 관상동맥(Korean Heart Study 최적 모델) — 수축기 혈압 외 위험비는 임시값
+  { diseaseCode: "CHD", factorCode: "sbp", label: "수축기 혈압", kind: "INDICATOR", hr: 2.0, citationIds: "BIO-10,BIO-12", advice: "혈압 140/90 미만 유지" },
+  { diseaseCode: "CHD", factorCode: "ldl", label: "LDL 콜레스테롤", kind: "INDICATOR", hr: 1.4, provisional: true, citationIds: "BIO-12", advice: "LDL 100 미만" },
+  { diseaseCode: "CHD", factorCode: "hdl", label: "HDL 콜레스테롤", kind: "INDICATOR", hr: 1.2, provisional: true, citationIds: "BIO-12", advice: "걷기로 HDL 올리기" },
+  { diseaseCode: "CHD", factorCode: "tg", label: "중성지방", kind: "INDICATOR", hr: 1.1, provisional: true, citationIds: "BIO-12", advice: "중성지방 150 미만" },
+  { diseaseCode: "CHD", factorCode: "fbg", label: "공복혈당(당뇨)", kind: "INDICATOR", hr: 2.0, provisional: true, citationIds: "BIO-12", advice: "혈당 목표 범위 유지" },
   { diseaseCode: "CHD", factorCode: "SMOKING_CURRENT", label: "흡연", kind: "BINARY", hr: 2.0, provisional: true, citationIds: "BIO-12", advice: "담배 끊기" },
 ];
 

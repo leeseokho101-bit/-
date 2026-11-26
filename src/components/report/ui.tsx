@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ReportResult } from "@/lib/engine";
+import { RISK_YEARS } from "@/lib/engine/bioAge";
 
 export type L = "ok" | "mid" | "warn" | "risk";
 
@@ -103,7 +104,7 @@ export function Legend() {
     <div className="legend">
       <span>위험도 범례</span>
       <span className="chip ok">좋음 (−)</span><span className="chip mid">보통 (0세)</span>
-      <span className="chip warn">주의 (+2세 미만)</span><span className="chip risk">위험 (+2세 이상)</span>
+      <span className="chip warn">주의 (+{RISK_YEARS}세 미만)</span><span className="chip risk">위험 (+{RISK_YEARS}세 이상)</span>
       <span>· 같은 성별·나이 평균 대비</span>
     </div>
   );

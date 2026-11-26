@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { analyze } from "./index";
-import { buildFacts, type ResolvedMedication } from "./facts";
-import { computeBioAge } from "./bioAge";
+import { buildFacts, normFor, type ResolvedMedication } from "./facts";
+import { computeBioAge, weightedMean, zToYears } from "./bioAge";
 import { computeDiseases } from "./disease";
 import { testKnowledge } from "./testKnowledge";
 import type { AnalysisInput } from "../types";
@@ -24,39 +24,85 @@ const healthy = () => input(
   { smoking: "NEVER", activityMinutesPerWeek: 300, drinksPerWeek: 0 },
 );
 
-describe("치매 위험나이 (문서 예시)", () => {
-  it("수축기 148 · LDL 128 · 당뇨 복약 → +7.2세, 관리 시 −3.4세", () => {
-    const f = buildFacts(input({}, {}, [med("메트포르민", ["METFORMIN"])]), k);
-    const dem = computeDiseases(f, k).list.find((d) => d.code === "DEMENTIA")!;
-    const sum = dem.factors.reduce((s, x) => s + x.years, 0);
-    expect(sum).toBeCloseTo(7.2, 1);
-    expect(dem.factors.find((x) => x.code === "DIABETES")!.maintainOnly).toBe(true);
-    expect(dem.totalReduction).toBeCloseTo(3.4, 1);
+// 40세 남자 (검진일 2026-11-10 기준 만 40세)
+const man40 = (over: Partial<AnalysisInput["checkup"]> = {}, meds: ResolvedMedication[] = [], answers: Partial<AnalysisInput["answers"]> = {}) =>
+  ({ ...input(over, answers, meds), person: { name: "40세", sex: "M" as const, birthDate: "1986-01-01" } });
+
+describe("생체나이 — 같은 성별·나이 평균 대비 표준정규분포", () => {
+  const sbpNorm = () => normFor(k, "sbp", "M", 40)!;
+
+  it("표준정규분포 환산: 평균 0세, +1SD ≈ +6.8세, 최대 ±10세, 좌우 대칭", () => {
+    expect(zToYears(0)).toBeCloseTo(0, 6);
+    expect(zToYears(1)).toBeCloseTo(6.83, 1);
+    expect(zToYears(2)).toBeCloseTo(9.54, 1);
+    expect(zToYears(9)).toBeLessThanOrEqual(10);
+    expect(zToYears(-1)).toBeCloseTo(-zToYears(1), 6);
   });
-  it("위험요인이 모두 없으면 치매 나이 = 실제 나이", () => {
-    const f = buildFacts(healthy(), k);
-    expect(computeDiseases(f, k).list.find((d) => d.code === "DEMENTIA")!.delta).toBe(0);
+
+  it("40세 남자 혈압이 40세 남자 평균과 같으면 0세, 높으면 +, 낮으면 −", () => {
+    const n = sbpNorm();
+    const at = (sbp: number) => computeBioAge(buildFacts(man40({ sbp }), k), k).indicators.find((i) => i.code === "sbp")!;
+    expect(at(Math.round(n.mean)).delta).toBe(0);
+    expect(at(n.mean + n.sd).rawDelta).toBeCloseTo(6.83, 1);
+    expect(at(n.mean - n.sd).rawDelta).toBeCloseTo(-6.83, 1);
+  });
+
+  it("혈압약을 먹어도 보정하지 않고 측정값 그대로 비교", () => {
+    const without = computeBioAge(buildFacts(man40({ sbp: 150 }), k), k).indicators.find((i) => i.code === "sbp")!;
+    const withMed = computeBioAge(buildFacts(man40({ sbp: 150 }, [med("암로디핀", ["CCB"])]), k), k).indicators.find((i) => i.code === "sbp")!;
+    expect(withMed.rawDelta).toBe(without.rawDelta);
+  });
+
+  it("낮을수록 나쁜 지표(HDL)는 평균보다 낮으면 +", () => {
+    const n = normFor(k, "hdl", "M", 40)!;
+    const hdl = computeBioAge(buildFacts(man40({ hdl: n.mean - n.sd }), k), k).indicators.find((i) => i.code === "hdl")!;
+    expect(hdl.rawDelta).toBeGreaterThan(6);
+  });
+
+  it("지표·영역·종합 모두 ±10세를 넘지 않음", () => {
+    const b = computeBioAge(buildFacts(input({ sbp: 230, tg: 1500, ggt: 600, waist: 140, fbg: 300 }), k), k);
+    for (const i of b.indicators) expect(Math.abs(i.rawDelta)).toBeLessThanOrEqual(10);
+    for (const d of b.domains) expect(Math.abs(d.delta)).toBeLessThanOrEqual(10);
+    expect(Math.abs(b.delta)).toBeLessThanOrEqual(10);
+  });
+
+  it("영역 나이 = 지표 나이의 가중평균", () => {
+    const b = computeBioAge(buildFacts(input(), k), k);
+    const rows = b.indicators.filter((i) => i.domain === "VASCULAR" && i.inComposite);
+    const want = weightedMean(rows.map((r) => ({ years: r.rawDelta, weight: r.weight })));
+    expect(b.domains.find((d) => d.domain === "VASCULAR")!.delta).toBe(Math.round(want * 2) / 2);
+  });
+
+  it("건강하면 생체나이가 실제 나이보다 적음", () => {
+    expect(analyze(healthy(), k).bio.delta).toBeLessThan(0);
   });
 });
 
-describe("생체나이 KDM", () => {
-  it("지표별 ±5세, 종합 ±10세로 제한", () => {
-    const f = buildFacts(input({ sbp: 220, tg: 900, ggt: 400 }), k);
-    const b = computeBioAge(f, k);
-    for (const i of b.indicators) expect(Math.abs(i.rawDelta)).toBeLessThanOrEqual(5);
-    expect(Math.abs(b.delta)).toBeLessThanOrEqual(10);
+describe("질환 위험나이 — 지표 나이 × 가중치 합 ÷ 가중치 합", () => {
+  it("뇌혈관 나이 = Σ(지표 나이 × ln 위험비) ÷ Σ ln 위험비", () => {
+    const f = buildFacts(man40({}, [], { smoking: "CURRENT", cigarettesPerDay: 10 }), k);
+    const stroke = computeDiseases(f, k).list.find((d) => d.code === "STROKE")!;
+    const want = stroke.factors.reduce((s, x) => s + x.indicatorYears * x.weightShare, 0);
+    expect(stroke.delta).toBeCloseTo(Math.round(want * 2) / 2, 5);
+    expect(stroke.factors.reduce((s, x) => s + x.weightShare, 0)).toBeCloseTo(1, 2);
+    // 같은 지표 나이를 쓰므로 혈압 지표 나이는 생체나이의 수축기 혈압 나이와 같다
+    const bioSbp = computeBioAge(f, k).indicators.find((i) => i.code === "sbp")!;
+    expect(stroke.factors.find((x) => x.code === "sbp")!.indicatorYears).toBeCloseTo(bioSbp.rawDelta, 0);
   });
-  it("BMI 18.5~22.9 는 0세", () => {
-    const f = buildFacts(input({ weight: 62 }), k); // BMI 21.0
-    expect(computeBioAge(f, k).indicators.find((i) => i.code === "bmi")!.delta).toBe(0);
+
+  it("치매: 흡연하지 않으면 흡연 항목은 0세", () => {
+    const dem = computeDiseases(buildFacts(man40(), k), k).list.find((d) => d.code === "DEMENTIA")!;
+    expect(dem.factors.find((x) => x.code === "SMOKING_CURRENT")!.indicatorYears).toBe(0);
   });
-  it("남성 LDL 은 종합 산출에서 제외", () => {
-    const f = buildFacts(input(), k);
-    expect(computeBioAge(f, k).indicators.find((i) => i.code === "ldl")!.inComposite).toBe(false);
+
+  it("모든 지표가 같은 나이 평균보다 좋으면 질환 나이는 실제 나이보다 적음", () => {
+    const l = computeDiseases(buildFacts(healthy(), k), k).list;
+    for (const d of l) expect(d.delta).toBeLessThanOrEqual(0);
   });
-  it("건강하면 생체나이가 실제 나이 이하", () => {
-    const r = analyze(healthy(), k);
-    expect(r.bio.delta).toBeLessThanOrEqual(0);
+
+  it("질환 나이도 ±10세를 넘지 않음", () => {
+    const l = computeDiseases(buildFacts(input({ sbp: 230, ldl: 300, fbg: 300, tg: 1500 }, { smoking: "CURRENT", activityMinutesPerWeek: 0 }), k), k).list;
+    for (const d of l) expect(Math.abs(d.delta)).toBeLessThanOrEqual(10);
   });
 });
 

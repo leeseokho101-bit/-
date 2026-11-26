@@ -11,9 +11,9 @@ export interface Knowledge {
   settings: Record<string, { value: any; provisional: boolean }>;
   indicators: {
     code: string; name: string; subName: string | null; unit: string; domain: string; direction: number;
-    inComposite: boolean; bands: Band[] | { M: Band[]; F: Band[] }; sortOrder: number; note: string | null;
+    inComposite: boolean; weight: number; bands: Band[] | { M: Band[]; F: Band[] }; sortOrder: number; note: string | null;
   }[];
-  norms: { indicatorCode: string; sex: string; ageFrom: number; ageTo: number; mean: number; sd: number; slope: number; residualSd: number; provisional: boolean }[];
+  norms: { indicatorCode: string; sex: string; ageFrom: number; ageTo: number; scale: string; mean: number; sd: number; provisional: boolean }[];
   diseases: { code: string; name: string; method: string; betaAge: number | null; maxOf: string | null; bodyPart: string | null; provisional: boolean; citationIds: string | null; sortOrder: number }[];
   diseaseFactors: {
     diseaseCode: string; factorCode: string; label: string; kind: string; sex: string; hr: number | null; perUnit: number | null;
