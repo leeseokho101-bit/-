@@ -1,0 +1,51 @@
+// 근거 문헌 — 업로드 문서의 '근거 논문' 표를 그대로 옮겼습니다.
+// checked=false : 원문서에서 "서지 확인 필요"로 표시된 문헌
+export const citations = [
+  // 생체나이·질환별 위험나이 산출 로직 (BIO-n = 문서 번호 [n])
+  { id: "BIO-1", domain: "BIO", text: "Klemera P, Doubal S. A new approach to the concept and computation of biological age. Mech Ageing Dev 2006;127(3):240–8", url: "https://doi.org/10.1016/j.mad.2005.10.004" },
+  { id: "BIO-2", domain: "BIO", text: "Jee H. Selection of a set of biomarkers and comparisons of biological age estimation models for Korean men", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6416494" },
+  { id: "BIO-3", domain: "BIO", text: "A novel approach to quantifying individual's biological aging using Korea's national health screening program. GeroScience 2024", url: "https://doi.org/10.1007/s11357-024-01079-2" },
+  { id: "BIO-4", domain: "BIO", text: "Biological age and lifestyle in the diagnosis of metabolic syndrome: the NHIS health screening data, 2014–2015. Sci Rep 2021;11:444", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7801435" },
+  { id: "BIO-5", domain: "BIO", text: "Gurka MJ et al. An examination of sex and racial/ethnic differences in the metabolic syndrome among adults: a confirmatory factor analysis and a resulting continuous severity score. Metabolism 2014;63(2):218–25", url: "https://pubmed.ncbi.nlm.nih.gov/24290837/" },
+  { id: "BIO-6", domain: "BIO", text: "MetS 중증도 점수 변화와 당뇨 발생 연구 (DeBoer·Gurka 연구팀)", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5481783", checked: false },
+  { id: "BIO-7", domain: "BIO", text: "Livingston G et al. Dementia prevention, intervention, and care: 2024 report of the Lancet standing Commission. Lancet 2024;404:572–628", url: "https://doi.org/10.1016/S0140-6736(24)01296-0" },
+  { id: "BIO-8", domain: "BIO", text: "대사증후군 상태 변화와 치매 위험: 공단 검진자 410만 명 코호트", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7019689", checked: false },
+  { id: "BIO-9", domain: "BIO", text: "Population-based dementia prediction model using Korean public health examination data: A cohort study. PLoS One 2019", url: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6372230/" },
+  { id: "BIO-10", domain: "BIO", text: "Lewington S et al. Age-specific relevance of usual blood pressure to vascular mortality. Lancet 2002;360:1903–13", url: "https://researchonline.lshtm.ac.uk/id/eprint/11535" },
+  { id: "BIO-11", domain: "BIO", text: "Jee SH et al. Stroke risk prediction model: A risk profile from the Korean study. Atherosclerosis 2008;197(1):318–25", url: "https://ir.ymlib.yonsei.ac.kr/handle/22282913/106442" },
+  { id: "BIO-12", domain: "BIO", text: "Jee SH et al. A coronary heart disease prediction model: the Korean Heart Study. BMJ Open 2014;4:e005025", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4039825" },
+  { id: "BIO-13", domain: "BIO", text: "Cuende JI et al. How to calculate vascular age with the SCORE project scales. Eur Heart J 2010;31(19):2351–8", url: "https://doi.org/10.1093/eurheartj/ehq205" },
+  { id: "BIO-14", domain: "BIO", text: "Cardiovascular risk age — risk age 일반식. Heart 2012;98(12):941", url: "https://heart.bmj.com/content/98/12/941.full", checked: false },
+  { id: "BIO-15", domain: "BIO", text: "The Prevalence of Dementia: A Systematic Review and Meta-Analysis. J Alzheimers Dis 2020;73(3):1157–66", url: "https://pubmed.ncbi.nlm.nih.gov/31884487/" },
+  { id: "BIO-16", domain: "BIO", text: "Kim YN et al. Evaluation of risk prediction model for stroke risk based on Cox's and Weibull model in Korea. Epidemiol Health 2008", url: "https://www.e-epih.org/journal/view.php?number=26" },
+
+  // 국가검진 기반 암 위험도 예측 설계안 (CAN-n = 문서 번호 [n])
+  { id: "CAN-1", domain: "CANCER", text: "Park S et al. Individualized Risk Prediction Model for Lung Cancer in Korean Men. PLoS One 2013;8(2):e54823", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC3567090" },
+  { id: "CAN-2", domain: "CANCER", text: "Shin A et al. Risk Prediction Model for Colorectal Cancer: National Health Insurance Corporation Study, Korea. PLoS One 2014;9(2):e88079", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC3922771" },
+  { id: "CAN-3", domain: "CANCER", text: "Eom BW et al. Prediction Model for Gastric Cancer Incidence in Korean Population. PLoS One 2015;10(7):e0132613", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4506054" },
+  { id: "CAN-4", domain: "CANCER", text: "Yu A et al. Development and Validation of a Prediction Model to Estimate Individual Risk of Pancreatic Cancer. PLoS One 2016;11(1):e0146473", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4708985" },
+  { id: "CAN-5", domain: "CANCER", text: "Jee SH et al. Cigarette Smoking, Alcohol Drinking, Hepatitis B, and Risk for Hepatocellular Carcinoma in Korea. J Natl Cancer Inst 2004;96(24):1851–6", url: "https://ir.ymlib.yonsei.ac.kr/bitstream/22282913/112892/1/T200404030.pdf" },
+  { id: "CAN-6", domain: "CANCER", text: "An C et al. Prediction of the risk of developing hepatocellular carcinoma in health screening examinees: a Korean cohort study. BMC Cancer 2021", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8243543" },
+  { id: "CAN-7", domain: "CANCER", text: "Jee SH et al. Fasting Serum Glucose Level and Cancer Risk in Korean Men and Women. JAMA 2005;293(2):194–202", url: "https://pubmed.ncbi.nlm.nih.gov/15644546/" },
+  { id: "CAN-8", domain: "CANCER", text: "Mok Y et al. γ-Glutamyltransferase and cancer risk: The Korean Cancer Prevention Study", url: "https://ir.ymlib.yonsei.ac.kr/handle/22282913/152836", checked: false },
+  { id: "CAN-9", domain: "CANCER", text: "Elevated serum gamma-glutamyltransferase is associated with an increased risk of oesophageal carcinoma in a cohort of 8,388,256 Korean subjects", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5419599", checked: false },
+  { id: "CAN-10", domain: "CANCER", text: "Choi IJ et al. Family History of Gastric Cancer and Helicobacter pylori Treatment. N Engl J Med 2020;382:427–36", url: "https://pubmed.ncbi.nlm.nih.gov/31995688/" },
+  { id: "CAN-11", domain: "CANCER", text: "Brooks PJ et al. The Alcohol Flushing Response: An Unrecognized Risk Factor for Esophageal Cancer from Alcohol Consumption. PLoS Med 2009;6(3):e1000050", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC2659709" },
+  { id: "CAN-12", domain: "CANCER", text: "Lauby-Secretan B et al. Body Fatness and Cancer — Viewpoint of the IARC Working Group. N Engl J Med 2016;375:794–8", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6754861" },
+  { id: "CAN-13", domain: "CANCER", text: "Jee SH et al. Smoking and cancer risk in Korean men and women. Cancer Causes Control 2004;15(4):341–8", url: "https://dx.doi.org/10.1023/B:CACO.0000027481.48153.97" },
+  { id: "CAN-14", domain: "CANCER", text: "Park B et al. Korean Risk Assessment Model for Breast Cancer Risk Prediction. PLoS One 2013;8(10):e76736", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC3808381/" },
+  { id: "CAN-15", domain: "CANCER", text: "Jee SH et al. Body mass index and cancer risk in Korean men and women. Int J Cancer 2008;123(8):1892–6", url: "https://ir.ymlib.yonsei.ac.kr/handle/22282913/106470" },
+  { id: "CAN-16", domain: "CANCER", text: "World Cancer Research Fund/AICR. Diet, Nutrition, Physical Activity and Cancer: a Global Perspective. Continuous Update Project Expert Report 2018", url: "https://www.wcrf.org/diet-activity-and-cancer/" },
+  { id: "CAN-17", domain: "CANCER", text: "국립암센터·보건복지부 국가암검진 프로그램 (위·대장·간·유방·자궁경부·폐암 검진 주기)", url: "https://www.cancer.go.kr" },
+
+  // 체형·질환 맞춤 식단 추천 로직 (근거 자료 표)
+  { id: "DIET-KSSO", domain: "DIET", text: "대한비만학회 비만 진료지침 2022 — BMI 25, 허리 남 90·여 85 cm, 6개월 5~10% 감량", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10088549/" },
+  { id: "DIET-KSSO2", domain: "DIET", text: "대한비만학회 비만 치료 권고안 — 6개월 안에 체중 5~10% 감량", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8277596/" },
+  { id: "DIET-KDIGO", domain: "DIET", text: "KDIGO 2024 Clinical Practice Guideline for CKD — 나트륨 2 g 미만, G3~G5 단백질 0.8 g/kg", url: "https://www.guidelinecentral.com/guideline/25092" },
+  { id: "DIET-KDIGO-P", domain: "DIET", text: "KDIGO 2024 CKD Guideline — Key Takeaways for People Living with CKD", url: "https://kdigo.org/wp-content/uploads/2025/01/Key-Takeaways_KDIGO-2024-CKD-Guideline_People-Living-with-CKD.pdf" },
+  { id: "DIET-KDA", domain: "DIET", text: "대한당뇨병학회 당뇨병 진료지침 2023", url: "https://openingnow.github.io/guidelines/pdfs/2023%20%EB%8B%B9%EB%87%A8%EB%B3%91%20%EC%A7%84%EB%A3%8C%EC%A7%80%EC%B9%A8_%EC%A0%84%EB%AC%B8_%EC%B5%9C%EC%A2%85.pdf" },
+  { id: "DIET-HTN", domain: "DIET", text: "질병관리청 국가건강정보포털 — 고혈압 식사요법", url: "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=6765" },
+  { id: "DIET-MFDS", domain: "DIET", text: "식품의약품안전처 영양성분 1일 기준치 (나트륨 2,000 mg)", url: "https://www.foodsafetykorea.go.kr/upload/20180629/nutrition/content/20250729.pdf" },
+  { id: "DIET-LIPID", domain: "DIET", text: "한국지질·동맥경화학회 이상지질혈증 진료지침 2022", url: "https://www.lipid.or.kr/uploaded/board/guideline/_50e8f3527d0798a82a29b8ef6c363cce2.pdf" },
+  { id: "DIET-MASLD", domain: "DIET", text: "대사이상 지방간(MASLD) 안내 — 7~10% 감량, 술·과당 제한", url: "https://mediahub.seoul.go.kr/archives/2020049" },
+];

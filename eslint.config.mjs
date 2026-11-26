@@ -27,6 +27,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 알파에이지 결과지 앱은 별도 프로젝트(자체 설정·테스트)
+    "alphaage/**",
   ]),
 ]);
 
